@@ -1,0 +1,23 @@
+---
+- name: Preparación de Nodos DBRE
+  hosts: db_nodes
+  become: yes  # Esto usa sudo automáticamente
+  tasks:
+    - name: Actualizar cache de paquetes
+      apt:
+        update_cache: yes
+
+    - name: Instalar herramientas de productividad y Postgres
+      apt:
+        name:
+          - tmux
+          - htop
+          - postgresql-14
+          - acl  # Necesario para que Ansible gestione permisos de Postgres
+        state: present
+
+    - name: Verificar que Postgres esté corriendo
+      systemd:
+        name: postgresql
+        state: started
+        enabled: yes

@@ -1,0 +1,9 @@
+[db_nodes]
+master_db ansible_host=192.168.1.202
+replica_db ansible_host=192.168.1.203
+
+[db_nodes:vars]
+ansible_user=dbre_admin
+ansible_ssh_private_key_file=~/.ssh/id_rsa
+# Esto evita que Ansible falle por la huella digital (fingerprint)
+ansible_ssh_common_args='-o StrictHostKeyChecking=no'

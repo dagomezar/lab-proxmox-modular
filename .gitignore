@@ -1,5 +1,15 @@
+# Terraform
 .terraform/
 *.tfstate
 *.tfstate.backup
 *.tfvars
 .terraform.lock.hcl
+
+# Secretos y llaves
+*.pem
+id_rsa*
+known_hosts
+
+# Varios
+.DS_Store
+*.log
