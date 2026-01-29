@@ -2,12 +2,20 @@
 - name: Preparación de Nodos DBRE (PostgreSQL 15)
   hosts: db_nodes
   become: yes
+  vars:
+    # Definimos variables para que sea fácil cambiarlas después
+    pg_version: "15"
+    replicator_user: "replicator"
+    replicator_password: "db_replicator_pass_2024" # ¡Cámbiala en producción!
+
   tasks:
-    - name: Actualizar cache y asegurar dependencias de repositorios
+    - name: Actualizar cache y asegurar dependencias de sistema
       apt:
         name: 
           - gnupg
           - software-properties-common
+          - python3-psycopg2  # Necesario para que Ansible maneje Postgres internamente
+          - acl               # Necesario para que Ansible use 'become' con usuarios no-root
         update_cache: yes
         state: present
 
@@ -16,7 +24,7 @@
         url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
         state: present
 
-    - name: Añadir repositorio oficial de PGDG (Postgres Global Development Group)
+    - name: Añadir repositorio oficial de PGDG
       apt_repository:
         repo: "deb http://apt.postgresql.org/pub/repos/apt/ {{ ansible_distribution_release }}-pgdg main"
         state: present
@@ -26,22 +34,48 @@
         name:
           - tmux
           - htop
-          - postgresql-15
-          - acl
+          - postgresql-{{ pg_version }}
         update_cache: yes
         state: present
 
-    - name: Asegurar que PostgreSQL 15 esté iniciado y habilitado
+    - name: Configurar Postgres para escuchar en todas las interfaces
+      lineinfile:
+        path: "/etc/postgresql/{{ pg_version }}/main/postgresql.conf"
+        regexp: "^#?listen_addresses ="
+        line: "listen_addresses = '*'"
+      notify: Reiniciar Postgres
+
+    - name: Optimizar Shared Buffers
+      lineinfile:
+        path: "/etc/postgresql/{{ pg_version }}/main/postgresql.conf"
+        regexp: "^shared_buffers ="
+        line: "shared_buffers = 256MB"
+      notify: Reiniciar Postgres
+
+    - name: Permitir conexiones de replicación en pg_hba.conf
+      lineinfile:
+        path: "/etc/postgresql/{{ pg_version }}/main/pg_hba.conf"
+        line: "host    replication     {{ replicator_user }}     192.168.1.0/24          scram-sha-256"
+        insertafter: EOF
+      notify: Reiniciar Postgres
+
+    - name: Permitir conexiones generales desde la red local en pg_hba.conf
+      lineinfile:
+        path: "/etc/postgresql/{{ pg_version }}/main/pg_hba.conf"
+        line: "host    all             all             192.168.1.0/24          scram-sha-256"
+        insertafter: EOF
+      notify: Reiniciar Postgres
+
+    # Esta tarea solo se ejecutará correctamente si Postgres está corriendo
+    - name: Crear usuario de replicación dentro de Postgres
+      postgresql_user:
+        name: "{{ replicator_user }}"
+        password: "{{ replicator_password }}"
+        role_attr_flags: REPLICATION
+      become_user: postgres
+
+  handlers:
+    - name: Reiniciar Postgres
       systemd:
         name: postgresql
-        state: started
-        enabled: yes
-
-    - name: Verificar versión instalada
-      shell: psql --version
-      register: pg_version
-      changed_when: false
-
-    - name: Mostrar versión de Postgres
-      debug:
-        msg: "El nodo {{ inventory_hostname }} tiene instalado {{ pg_version.stdout }}"
+        state: restarted
