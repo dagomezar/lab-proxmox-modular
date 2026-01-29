@@ -1,23 +1,47 @@
 ---
-- name: Preparación de Nodos DBRE
+- name: Preparación de Nodos DBRE (PostgreSQL 15)
   hosts: db_nodes
-  become: yes  # Esto usa sudo automáticamente
+  become: yes
   tasks:
-    - name: Actualizar cache de paquetes
+    - name: Actualizar cache y asegurar dependencias de repositorios
       apt:
+        name: 
+          - gnupg
+          - software-properties-common
         update_cache: yes
+        state: present
 
-    - name: Instalar herramientas de productividad y Postgres
+    - name: Añadir llave GPG oficial de PostgreSQL
+      apt_key:
+        url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+        state: present
+
+    - name: Añadir repositorio oficial de PGDG (Postgres Global Development Group)
+      apt_repository:
+        repo: "deb http://apt.postgresql.org/pub/repos/apt/ {{ ansible_distribution_release }}-pgdg main"
+        state: present
+
+    - name: Instalar herramientas y Postgres 15
       apt:
         name:
           - tmux
           - htop
-          - postgresql-14
-          - acl  # Necesario para que Ansible gestione permisos de Postgres
+          - postgresql-15
+          - acl
+        update_cache: yes
         state: present
 
-    - name: Verificar que Postgres esté corriendo
+    - name: Asegurar que PostgreSQL 15 esté iniciado y habilitado
       systemd:
         name: postgresql
         state: started
         enabled: yes
+
+    - name: Verificar versión instalada
+      shell: psql --version
+      register: pg_version
+      changed_when: false
+
+    - name: Mostrar versión de Postgres
+      debug:
+        msg: "El nodo {{ inventory_hostname }} tiene instalado {{ pg_version.stdout }}"
